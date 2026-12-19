@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>APEX CRUMPLE // UEFN-Style Highway Physics Sandbox</title>
+  <link rel="stylesheet" href="style.css" />
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://unpkg.com/three@0.164.1/build/three.module.js",
+      "three/addons/": "https://unpkg.com/three@0.164.1/examples/jsm/"
+    }
+  }
+  </script>
+</head>
+<body>
+  <!-- 3D Viewport -->
+  <canvas id="game-canvas"></canvas>
+
+  <!-- Top UEFN-Style Editor & Telemetry Bar -->
+  <header id="top-hud">
+    <div class="hud-cluster">
+      <div class="logo">APEX<span>CRUMPLE</span></div>
+      <div class="mode-badge" id="mode-label">GARAGE // EDITOR</div>
+    </div>
+
+    <!-- UEFN Snap & Transform Toolbar (Visible in Garage) -->
+    <div class="hud-cluster" id="uefn-toolbar">
+      <button class="tool-btn active" id="btn-snap-toggle" title="Toggle Grid Snapping (G)">
+        <span class="dot"></span> Grid Snap: <strong id="snap-val">0.25m</strong>
+      </button>
+      <div class="tool-group">
+        <button class="gizmo-btn active" data-gizmo="scale">Resize Part (R)</button>
+        <button class="gizmo-btn" data-gizmo="move">Offset Part (W)</button>
+      </div>
+      <button class="tool-btn" id="btn-repair" title="Reset Mesh Deformation">Repair Mesh</button>
+    </div>
+
+    <!-- Highway Live Telemetry (Visible on Highway) -->
+    <div class="hud-cluster hidden" id="highway-telemetry">
+      <div class="tele-item">SPEED <strong id="hud-speed">0</strong> <small>KM/H</small></div>
+      <div class="tele-item">CHASSIS <strong id="hud-integrity">100%</strong></div>
+      <div class="tele-item">AIR TIME <strong id="hud-air">0.0s</strong></div>
+      <div class="tele-item wanted-box">
+        WANTED
+        <span id="wanted-stars">☆☆☆☆☆</span>
+      </div>
+    </div>
+
+    <div class="hud-cluster">
+      <button id="btn-launch" class="primary-btn">DROP ONTO HIGHWAY ▶</button>
+    </div>
+  </header>
+
+  <!-- Left Panel: Base Car Selector & Shock/Engine Swaps -->
+  <aside id="left-drawer" class="side-panel">
+    <div class="panel-section">
+      <h3>1. BASE CHASSIS</h3>
+      <div class="preset-grid" id="car-presets">
+        <button class="preset-card active" data-car="jdm">JDM Street Coupe</button>
+        <button class="preset-card" data-car="muscle">V8 Heavy Muscle</button>
+        <button class="preset-card" data-car="pickup">4x4 Offroad Truck</button>
+        <button class="preset-card" data-car="super">Mid-Engine Supercar</button>
+        <button class="preset-card" data-car="buggy">Baja Tube Buggy</button>
+      </div>
+    </div>
+
+    <div class="panel-section">
+      <h3>2. SHOCKS & SUSPENSION SWAP</h3>
+      <select id="shock-preset" class="uefn-select">
+        <option value="street">OEM Street Coilovers</option>
+        <option value="track">Stiff Track / Drift Spec</option>
+        <option value="baja">Long-Travel Baja Pre-Runner</option>
+        <option value="monster">Lifted Monster Crawler</option>
+        <option value="slammed">Bagged Stance (Ultra Low)</option>
+      </select>
+
+      <div class="slider-row">
+        <label>Ride Height <span id="val-height">0.45m</span></label>
+        <input type="range" id="slider-height" min="0.15" max="1.10" step="0.05" value="0.45" />
+      </div>
+      <div class="slider-row">
+        <label>Spring Stiffness <span id="val-stiff">55%</span></label>
+        <input type="range" id="slider-stiff" min="15" max="100" step="5" value="55" />
+      </div>
+      <div class="slider-row">
+        <label>Shock Damping <span id="val-damp">50%</span></label>
+        <input type="range" id="slider-damp" min="10" max="100" step="5" value="50" />
+      </div>
+    </div>
+
+    <div class="panel-section">
+      <h3>3. POWERTRAIN SWAP</h3>
+      <select id="engine-preset" class="uefn-select">
+        <option value="turbo4">2.0L Twin-Scroll Turbo</option>
+        <option value="v8">6.2L Supercharged V8</option>
+        <option value="v10">8.4L High-Rev V10</option>
+        <option value="ev">Dual-Motor Plaid EV</option>
+      </select>
+    </div>
+  </aside>
+
+  <!-- Right Panel: UEFN Part Inspector & Resizer -->
+  <aside id="right-drawer" class="side-panel">
+    <div class="panel-section">
+      <h3>PART INSPECTOR</h3>
+      <p class="hint-text">Click any part on the car (Body, Roof, Windows, Tires, Spoiler, Bumper) to resize or snap.</p>
+      <div class="selected-tag">Selected: <strong id="selected-part-name">Front & Rear Tires</strong></div>
+
+      <div class="part-pills" id="part-selector">
+        <button class="pill active" data-part="tires">Tires</button>
+        <button class="pill" data-part="body">Chassis Body</button>
+        <button class="pill" data-part="cabin">Cabin & Windows</button>
+        <button class="pill" data-part="hood">Hood</button>
+        <button class="pill" data-part="spoiler">Aero Wing</button>
+        <button class="pill" data-part="bumper">Bash Bar</button>
+      </div>
+    </div>
+
+    <div class="panel-section">
+      <h3>TRANSFORM / RESIZE (GRID SNAP)</h3>
+      <div class="slider-row">
+        <label>Width (X Scale) <span id="val-scale-x">1.00x</span></label>
+        <input type="range" id="slider-scale-x" min="0.50" max="2.25" step="0.05" value="1.00" />
+      </div>
+      <div class="slider-row">
+        <label>Height (Y Scale) <span id="val-scale-y">1.00x</span></label>
+        <input type="range" id="slider-scale-y" min="0.50" max="2.25" step="0.05" value="1.00" />
+      </div>
+      <div class="slider-row">
+        <label>Length / Radius (Z Scale) <span id="val-scale-z">1.00x</span></label>
+        <input type="range" id="slider-scale-z" min="0.50" max="2.25" step="0.05" value="1.00" />
+      </div>
+      <div class="slider-row">
+        <label>Window Tint / Paint <span id="val-tint">Dark</span></label>
+        <input type="color" id="picker-color" value="#00d2ff" />
+      </div>
+    </div>
+
+    <div class="panel-section">
+      <h3>BEAM-STYLE CRUMPLE</h3>
+      <div class="slider-row">
+        <label>Metal Softness <span id="val-crumple">1.0x</span></label>
+        <input type="range" id="slider-crumple" min="0.2" max="2.5" step="0.1" value="1.0" />
+      </div>
+    </div>
+  </aside>
+
+  <!-- Bottom Controls & Event Feed -->
+  <div id="event-toast"></div>
+  <footer id="bottom-bar">
+    <div id="garage-controls">
+      <b>Left-Click Part:</b> Select &nbsp;|&nbsp; <b>Drag Viewport:</b> Orbit &nbsp;|&nbsp; <b>G:</b> Cycle Grid Snap
+    </div>
+    <div id="drive-controls" class="hidden">
+      <b>WASD:</b> Drive &nbsp;|&nbsp; <b>SPACE:</b> Handbrake &nbsp;|&nbsp; <b>SHIFT:</b> Nitrous &nbsp;|&nbsp; <b>R:</b> Repair Crumple &nbsp;|&nbsp; <b>C:</b> Camera
+    </div>
+  </footer>
+
+  <!-- Main Entry Module -->
+  <script type="module" src="main.js"></script>
+</body>
+</html>
